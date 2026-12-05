@@ -142,6 +142,7 @@
       ${topbar('', { back: false })}
       <div class="hero full"><div class="hero-art">${ART.holding}</div><h1 class="brand">${esc(l.appName)}</h1><p class="tagline">${esc(l.tagline)}</p></div>
       <button class="couple" data-act="setup">${esc(P(0).name)} <span class="heart">❤</span> ${esc(P(1).name)} <span style="opacity:.6">✎</span></button>
+      ${canInstall() ? `<button class="install-btn" data-act="install">📲 ${esc(l.downloadPhone)}</button>` : ''}
       <div class="section-title">${esc(l.levelsTitle)}</div>
       <div class="chips">${chips}</div>
       <div class="section-title">${esc(l.chooseGame)}</div>
@@ -490,21 +491,38 @@
   /* ---------------- install (PWA) ---------------- */
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
   const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  const canInstall = () => !isStandalone() && (installEvt || isIOS());
+  const isAndroid = () => /android/i.test(navigator.userAgent);
+  const isPhone = () => isIOS() || isAndroid();
+  // offered everywhere except inside the installed app itself
+  const canInstall = () => !isStandalone();
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault(); installEvt = e;
     if (G.screen === 'home') render();
   });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast(L().installed); render(); });
+  const appUrl = () => location.href.split('#')[0].split('?')[0];
   async function install() {
     closeModal();
     if (installEvt) {
       installEvt.prompt();
       await installEvt.userChoice.catch(() => {});
       installEvt = null; render();
-    } else {
-      openModal(`<h3>📲 ${esc(L().install)}</h3><p>${esc(L().iosInstall)}</p>
-        <button class="btn" data-act="closeModal">${esc(L().close_)}</button>`);
+      return;
     }
+    const l = L();
+    let steps, extra = '';
+    if (isIOS()) steps = l.iosInstall;
+    else if (isAndroid()) steps = l.androidInstall;
+    else {
+      steps = l.desktopInstall;
+      extra = `<div class="link-box" dir="ltr">${esc(appUrl())}</div>
+        <div class="row mt">
+          ${navigator.share ? `<button class="btn ghost" data-act="shareLink">${esc(l.share)}</button>` : ''}
+          <button class="btn ghost" data-act="copyLink">${esc(l.copyLink)}</button>
+        </div>`;
+    }
+    openModal(`<h3>📲 ${esc(l.install)}</h3><p>${esc(steps)}</p>${extra}
+      <button class="btn mt" data-act="closeModal">${esc(l.close_)}</button>`);
   }
 
   /* ---------------- actions ---------------- */
@@ -512,6 +530,11 @@
     home: () => { closeModal(); if (history.state && history.state.s) history.back(); else { G = { screen: 'home' }; render(); } },
     settings,
     install,
+    shareLink: () => navigator.share({ title: L().appName, url: appUrl() }).catch(() => {}),
+    copyLink: async () => {
+      try { await navigator.clipboard.writeText(appUrl()); toast(L().copied); }
+      catch { toast(appUrl()); }
+    },
     closeModal,
     setup: () => { closeModal(); G = { screen: 'setup' }; render(); },
     lang: () => { S.lang = S.lang === 'he' ? 'en' : 'he'; save(); render(); },

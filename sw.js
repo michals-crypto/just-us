@@ -1,5 +1,5 @@
 /* Offline support – bump VERSION whenever files change */
-const VERSION = 'binenu-v6';
+const VERSION = 'binenu-v7';
 const SHELL = [
   './',
   './index.html',
