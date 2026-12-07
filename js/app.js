@@ -314,8 +314,12 @@
   const SEG_STYLE = {
     light: ['#f6c343', '☀️', 1], deep: ['#4b55d6', '🌊'], romantic: ['#e0407b', '💗'], spicy: ['#c7303f', '🔥'],
     truth: ['#19b3a6', '🗣️'], dare: ['#f4892f', '⚡'], hug: ['#6c3fc7', '🤗'], kiss: ['#b3245e', '💋'], choose: ['#2e6fd8', '🎯'],
+    laugh: ['#f6c343', '😂', 1], praise: ['#19b3a6', '💛'],
   };
-  function wheelSegments() { return [...enabledLevels(), 'truth', 'dare', 'hug', 'kiss', 'choose']; }
+  // laugh / kind words / closeness; spicy joins only when that level is on
+  function wheelSegments() {
+    return ['laugh', 'praise', 'hug', 'laugh', 'praise', 'kiss', 'choose', ...(S.levels.spicy ? ['spicy'] : [])];
+  }
   function wheelSVG(segs, a, b) {
     const n = segs.length, s = 360 / n, r = 96;
     const pt = (deg, rad) => [100 + rad * Math.sin((deg * Math.PI) / 180), 100 - rad * Math.cos((deg * Math.PI) / 180)];
@@ -378,9 +382,11 @@
       const c = draw(k, list, (x) => x.id);
       return { ...c, cls: k, tag: (k === 'truth' ? '🗣️ ' + esc(L().truth) : '⚡ ' + esc(L().dare)) };
     }
-    const c = shuffle(WHEEL_ACTIONS[k]);
+    const list = WHEEL_ACTIONS[k].map((x, i) => ({ ...x, id: i }));
+    const c = list.length > 1 ? draw('wheel-' + k, list, (x) => x.id) : list[0];
     const label = k === 'choose' ? esc(other(G.turn).name) : esc(L().wheelLabels[k]);
-    return { ...c, cls: k === 'hug' ? 'deep' : k === 'kiss' ? 'romantic' : 'neutral', tag: `${SEG_STYLE[k][1]} ${label}` };
+    const cls = { hug: 'deep', kiss: 'romantic', laugh: 'light', praise: 'deep' }[k] || 'neutral';
+    return { ...c, cls, tag: `${SEG_STYLE[k][1]} ${label}` };
   }
 
   /* ---- guided evening ---- */

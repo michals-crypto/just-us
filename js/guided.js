@@ -1,5 +1,5 @@
 /*
- * ערב מודרך: "רגע, מה שלומך באמת?"
+ * ערב מודרך: "סוף סוף יש לנו רגע"
  * לזוגות שנשאבו לשגרה. כ-35 דקות, טלפון אחד שמונח ביניהם.
  *
  * בהשראת: שיטת גוטמן (סקרנות והיכרות), טיפול ממוקד רגש (מהתנהגות לצורך),
@@ -23,7 +23,7 @@
 const GUIDE_NAME = { he: 'המנחה', en: 'Your guide' };
 
 const GUIDED_INFO = {
-  title: { he: 'רגע, מה שלומך באמת?', en: 'Wait — how are you, really?' },
+  title: { he: 'סוף סוף יש לנו רגע', en: 'Finally, a moment for us' },
   sub: { he: 'ערב מודרך לשניים · כ-35 דקות', en: 'A guided evening for two · about 35 min' },
   stages: {
     1: { he: 'נראה אם עוד יש לך מושג', en: "Let's see if you still have a clue", min: 6 },
@@ -35,21 +35,64 @@ const GUIDED_INFO = {
 
 function buildGuided() {
   const T = (he, en) => ({ he, en });
+  const mix = (arr) => arr.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+
+  /* stage 1 – guessing. Addressed to the guesser; %P% is the one being guessed.
+     Each card has its own follow-up question for when the guess was a surprise. */
+  const GUESSES = mix([
+    { q: T('אם פתאום הייתה ל%P% שעה פנויה, ואף אחד לא היה צריך [ממנו|ממנה] כלום, מה [הוא היה|היא הייתה] עושה בה?', 'If %P% suddenly had a free hour and nobody needed anything from [him|her], what would [he|she] do with it?'),
+      f: T('ממתי זה מה שבא לך?', 'Since when is that what you feel like?') },
+    { q: T('אחרי יום ארוך, מה %P% [היה בוחר|הייתה בוחרת] קודם: חיבוק, משהו מצחיק, עשר דקות של שקט, או שמישהו יכין [לו|לה] קפה?', 'After a long day, what would %P% pick first: a hug, something funny, ten quiet minutes, or someone making [him|her] a coffee?'),
+      f: T('מה זה נותן לך באותו רגע?', 'What does that give you in that moment?') },
+    { q: T('על איזו שטות קטנה ביומיום %P% [מתעצבן|מתעצבנת] יותר ממה [שהוא מוכן|שהיא מוכנה] להודות?', 'Which tiny everyday thing annoys %P% more than [he|she] would admit?'),
+      f: T('מה בדיוק מעצבן שם?', 'What exactly is so annoying about it?') },
+    { q: T('איזו מחמאה הכי נוגעת ב%P%: על איך [שהוא נראה|שהיא נראית], על מה [שהוא עושה|שהיא עושה], על איך [שהוא חושב|שהיא חושבת], או על איך [שהוא|שהיא] איתך?', 'Which compliment touches %P% most: about how [he|she] looks, what [he|she] does, how [he|she] thinks, or how [he|she] is with you?'),
+      f: T('מתי שמעת ממני מחמאה כזאת בפעם האחרונה?', 'When did you last hear a compliment like that from me?') },
+    { q: T('אם %P% [היה יכול|הייתה יכולה] לחזור ליום אחד שלכם ולחיות אותו שוב, איזה יום [הוא היה בוחר|היא הייתה בוחרת]?', 'If %P% could relive one day of yours, which day would [he|she] choose?'),
+      f: T('מה היה מיוחד דווקא ביום הזה?', 'What made that day so special?') },
+    { q: T('מה %P% [היה עושה|הייתה עושה] השנה, אילו [היה לו|היה לה] האומץ לעשות דבר אחד מטורף?', 'What would %P% do this year if [he|she] had the nerve to do one crazy thing?'),
+      f: T('ומה עוצר אותך?', 'And what stops you?') },
+  ]).slice(0, 4);
+  const guessNodes = GUESSES.flatMap((g, i) => {
+    const who = i % 2 ? 'A' : 'B', id = 'g' + i, next = i < GUESSES.length - 1 ? 'g' + (i + 1) : 's1';
+    return [
+      { id, st: 1, type: 'prompt', who, text: g.q,
+        guide: T('{נחש|נחשי} בקול. אחר כך %P% מגלה מה באמת.', 'Guess out loud. Then %P% reveals the real answer.'),
+        btn: T('שמענו את התשובה', 'We heard the answer') },
+      { id: id + 'c', st: 1, type: 'choice', who,
+        text: T('איך הלך?', 'How did it go?'),
+        opts: [
+          { t: T('קלעתי 🎯', 'Spot on 🎯'), go: next },
+          { t: T('הפתעה! 😮', 'Surprise! 😮'), go: id + 's' },
+        ] },
+      { id: id + 's', st: 1, type: 'prompt', who, go: next,
+        text: T('{שאל|שאלי} את %P%: "' + g.f.he + '"', 'Ask %P%: "' + g.f.en + '"'),
+        guide: T('הפתעה היא הזמנה להכיר מחדש. תנו לתשובה מקום.', 'A surprise is an invitation to get to know each other again. Give the answer some room.'),
+        btn: T('ממשיכים', 'Continue') },
+    ];
+  });
+
+  /* stage 2 – sentence starters, split at random between the two players (4 each) */
+  const STARTERS = mix([
+    T('משהו שמעסיק אותי לאחרונה, ולא יצא לי לספר לך…', "Something that's been on my mind lately that I haven't told you…"),
+    T('משהו שפעם עשינו יותר, ואני מתגעגע{|ת} אליו…', 'Something we used to do more, that I miss…'),
+    T('משהו שקורה בזכותך, ואני לא מודה לך עליו מספיק…', "Something that happens thanks to you that I don't thank you for enough…"),
+    T('כשקשה לי, מה שהייתי רוצה [שתבין|שתביני] עליי הוא…', 'When things are hard, what I wish you understood about me is…'),
+    T('משהו בך שאני גאה בו, ולא יצא לי להגיד לך…', "Something about you I'm proud of and haven't told you…"),
+    T('רגע לאחרונה שבו [היית חסר|היית חסרה] לי, גם כשהיית לידי…', 'A recent moment I missed you, even though you were right there…'),
+    T('חלום קטן שלי, שעוד לא סיפרתי עליו לאף אחד…', "A small dream of mine I haven't told anyone about…"),
+    T('משהו מביך שקרה לי ושמרתי לעצמי, ועכשיו אני כבר יכול{|ה} לצחוק עליו…', 'Something embarrassing that happened to me that I kept to myself, and can finally laugh about…'),
+  ]);
 
   // a sharing round (stage 2): one shares, the other reflects, then they choose how to go on
-  const share = (p, sharer, listener, next) => [
+  const share = (p, sharer, listener, next, opts) => [
     { id: p, st: 2, type: 'pick', who: sharer,
       text: T('{בחר|בחרי} משפט אחד, ו{השלם|השלימי} אותו בקול אל %P%:', 'Pick one sentence and finish it out loud to %P%:'),
-      opts: [
-        T('משהו שמעסיק אותי לאחרונה ולא יצא לי לספר לך…', "Something that's been on my mind lately that I haven't told you…"),
-        T('משהו שפעם עשינו יותר, ואני מתגעגע{|ת} אליו…', 'Something we used to do more, that I miss…'),
-        T('משהו ש[אתה|את] עושה, ואני לא מודה לך עליו מספיק…', "Something you do that I don't thank you for enough…"),
-        T('כשקשה לי, מה שהייתי רוצה [שתבין|שתביני] עליי הוא…', 'When things are hard, what I wish you understood about me is…'),
-      ],
+      opts,
       btn: T('סיימתי לספר', "I'm done sharing") },
     { id: p + 'r', st: 2, type: 'prompt', who: listener,
-      text: T('עכשיו תורך להקשיב. {אמור|אמרי} ל%P% במשפט אחד מה ששמעת, ו{סיים|סיימי} ב: "הבנתי נכון?"', 'Now it\'s your turn to listen. Tell %P% in one sentence what you heard, and end with: "Did I get that right?"'),
-      guide: T('לא מגיבים, לא מתקנים ולא פותרים. רק בודקים שהבנו. %P% [יכול|יכולה] לדייק.', "Don't respond, correct or fix. Just check you understood. %P% can fine-tune it."),
+      text: T('עכשיו תורך להקשיב. {אמור|אמרי} ל%P% במשפט אחד מה הבנת. למשל: "אם הבנתי נכון, [אתה מתגעגע|את מתגעגעת] לבקרים שלנו".', 'Now it\'s your turn to listen. Tell %P% in one sentence what you understood. For example: "If I got it right, you miss our mornings."'),
+      guide: T('לא מגיבים, לא מתקנים ולא פותרים. המטרה היא ש%P% [ירגיש|תרגיש] שהקשבת באמת. %P% [יכול|יכולה] להוסיף או לדייק.', "Don't respond, correct or fix. The point is for %P% to feel truly heard. %P% can add to it or fine-tune it."),
       btn: T('הבנו אחד את השני', 'We understood each other') },
     { id: p + 'c', st: 2, type: 'choice', who: null,
       text: T('מה קרה כאן?', 'What just happened?'),
@@ -78,60 +121,28 @@ function buildGuided() {
 
   return [
     { id: 'intro', st: 0, type: 'say', who: null,
-      text: T('יש לכם ערב. בואו נגלה משהו חדש אחד על השני.\nהניחו את הטלפון ביניכם, שבו איפה שנוח לכם, ונתחיל במשחק קטן.', "You have an evening. Let's discover something new about each other.\nPut the phone between you, get comfortable, and we'll start with a little game."),
+      text: T('סוף סוף יש לכם רגע. בואו נצחק קצת, נגלה משהו חדש ונתקרב.\nהניחו את הטלפון ביניכם, שבו איפה שנוח לכם, ונתחיל במשחק ניחושים.', "Finally, you have a moment. Let's laugh a little, discover something new, and get closer.\nPut the phone between you, get comfortable, and we'll start with a guessing game."),
       guide: T('עונים בקול ומקשיבים עד הסוף. בכל רגע אפשר לדלג, להאט או לעצור, ומספיק שאחד מכם רוצה.', 'Answer out loud and listen to the end. At any moment you can skip, slow down or stop, and it only takes one of you to want that.'),
       btn: T('מתחילים', "Let's begin") },
 
-    /* ---- stage 1: guessing (curiosity) ---- */
-    { id: 'g1', st: 1, type: 'prompt', who: 'B',
-      text: T('%P% [קיבל|קיבלה] עכשיו שעה פנויה, ואף אחד לא צריך [ממנו|ממנה] כלום. מה לדעתך [יעשה|תעשה] בה?', '%P% just got a free hour, and nobody needs anything from [him|her]. What do you think [he|she] will do with it?'),
-      guide: T('{נחש|נחשי} בקול. אחר כך %P% מגלה מה באמת.', 'Guess out loud. Then %P% reveals the real answer.'),
-      btn: T('שמענו את התשובה', 'We heard the answer') },
-    { id: 'g1c', st: 1, type: 'choice', who: 'B',
-      text: T('איך הלך?', 'How did it go?'),
-      opts: [
-        { t: T('קלעתי 🎯', 'Spot on 🎯'), go: 'g2' },
-        { t: T('הפתעה! 😮', 'Surprise! 😮'), go: 'g1s' },
-      ] },
-    { id: 'g1s', st: 1, type: 'prompt', who: 'B', go: 'g2',
-      text: T('{שאל|שאלי} את %P%: "ממתי זה מה שבא לך?"', 'Ask %P%: "Since when is that what you feel like doing?"'),
-      guide: T('הפתעה היא הזמנה להכיר מחדש. תנו לתשובה מקום.', 'A surprise is an invitation to get to know each other again. Give the answer some room.'),
-      btn: T('ממשיכים', 'Continue') },
-    { id: 'g2', st: 1, type: 'prompt', who: 'A',
-      text: T('אחרי יום ארוך, מה %P% [היה|הייתה] [בוחר|בוחרת] קודם: חיבוק, משהו מצחיק, עשר דקות של שקט, או שמישהו יכין [לו|לה] קפה?', 'After a long day, what would %P% pick first: a hug, something funny, ten quiet minutes, or someone making [him|her] a coffee?'),
-      guide: T('{נחש|נחשי} בקול. אחר כך %P% מגלה מה באמת.', 'Guess out loud. Then %P% reveals the real answer.'),
-      btn: T('שמענו את התשובה', 'We heard the answer') },
-    { id: 'g2c', st: 1, type: 'choice', who: 'A',
-      text: T('איך הלך?', 'How did it go?'),
-      opts: [
-        { t: T('קלעתי 🎯', 'Spot on 🎯'), go: 's1' },
-        { t: T('הפתעה! 😮', 'Surprise! 😮'), go: 'g2s' },
-      ] },
-    { id: 'g2s', st: 1, type: 'prompt', who: 'A', go: 's1',
-      text: T('{שאל|שאלי} את %P%: "מה זה נותן לך באותו רגע?"', 'Ask %P%: "What does that give you in that moment?"'),
-      guide: T('הפתעה היא הזמנה להכיר מחדש. תנו לתשובה מקום.', 'A surprise is an invitation to get to know each other again. Give the answer some room.'),
-      btn: T('ממשיכים', 'Continue') },
+    /* ---- stage 1: guessing (curiosity, laughter) ---- */
+    ...guessNodes,
 
     /* ---- stage 2: opening up (emotion → need, listening) ---- */
-    ...share('s1', 'A', 'B', 's2'),
-    ...share('s2', 'B', 'A', 't1'),
+    ...share('s1', 'A', 'B', 's2', STARTERS.slice(0, 4)),
+    ...share('s2', 'B', 'A', 't30', STARTERS.slice(4)),
 
     /* ---- stage 3: closeness, desire, touch (consent-based) ---- */
-    { id: 't1', st: 3, type: 'prompt', who: 'A',
-      text: T('{שאל|שאלי} את %P%: "מתי לאחרונה הרגשת שאני באמת רואה אותך?"', 'Ask %P%: "When did you last feel I really see you?"'),
-      guide: T('הקשיבו עד הסוף. אחר כך מתחלפים.', 'Listen to the end. Then switch.'),
-      btn: T('מתחלפים', 'Switch') },
-    { id: 't2', st: 3, type: 'prompt', who: 'B',
-      text: T('{שאל|שאלי} את %P%: "מתי לאחרונה הרגשת שאני באמת רואה אותך?"', 'Ask %P%: "When did you last feel I really see you?"'),
-      btn: T('ממשיכים', 'Continue') },
     ...['A', 'B'].map((w, i) => ({
       id: 't3' + i, st: 3, type: 'pick', who: w,
       text: T('{בחר|בחרי} שאלה אחת שנוח לך לענות עליה, ו{ענה|עני} בקול:', 'Pick one question you feel comfortable answering, and answer out loud:'),
       opts: [
-        T('מתי אני מרגיש{|ה} [שאתה|שאת] רוצה בי?', 'When do I feel that you want me?'),
+        T('מתי לאחרונה הרגשתי [שאתה|שאת] באמת רואה אותי?', 'When did I last feel that you really see me?'),
+        T('מתי הכי ברור לי [שאתה|שאת] רוצה אותי?', "When is it clearest to me that you want me?"),
         T('איזה מגע חסר לי ביומיום?', 'What kind of touch do I miss day to day?'),
         T('איך נעים לי שיוזמים איתי קרבה?', 'How do I like closeness to be initiated?'),
-        T('מה מושך אותי ב%P%, ולא אמרתי [לו|לה] מזמן?', "What attracts me to %P% that I haven't said in a while?"),
+        T('מה מושך אותי ב%P%, ולא אמרתי [לו|לה] כבר הרבה זמן?', "What attracts me to %P% that I haven't said in a long time?"),
+        T('מה היה הרגע הכי קרוב שלנו החודש, ומה עשה אותו כזה?', 'What was our closest moment this month, and what made it so?'),
       ],
       btn: T('ממשיכים', 'Continue') })),
     { id: 't5', st: 3, type: 'choice', who: null,
@@ -143,7 +154,7 @@ function buildGuided() {
         { t: T('מעדיפים לעצור כאן 🤍', "We'd rather stop here 🤍"), go: 'w1' },
       ] },
     { id: 't5b', st: 3, type: 'prompt', who: null, go: 'w1',
-      text: T('מה היה הרגע הכי קרוב שלנו החודש, ומה עשה אותו כזה?', 'What was our closest moment this month, and what made it so?'),
+      text: T('כל אחד בתורו משלים: "מה שהכי מקרב אותי אליך זה…"', 'Take turns finishing: "What brings me closest to you is…"'),
       btn: T('ממשיכים', 'Continue') },
     { id: 't6', st: 3, type: 'touch', who: null,
       text: T('בחרו יחד מגע שנעים לשניכם:', 'Choose together a touch you both enjoy:'),
@@ -161,10 +172,13 @@ function buildGuided() {
       guide: T('כל אחד אומר, ואז בוחרים דבר אחד.', 'Each of you says one, then pick a single thing.'),
       btn: T('בחרנו', 'We chose') },
     { id: 'w2', st: 4, type: 'input', who: null,
-      text: T('בואו נדייק: מה בדיוק, ומתי זה יכול לקרות?', "Let's be precise: what exactly, and when can it happen?"),
+      text: T('ועכשיו ההתחייבות: מה כל אחד מכם יעשה השבוע כדי שזה יקרה? כתבו מה, ומתי.', "Now the commitment: what will each of you do this week to make it happen? Write what, and when."),
       guide: T('"שיהיה לנו יותר זמן ביחד" הופך ל"בחמישי, אחרי שהבית נרגע, יושבים לקפה בלי טלפונים".', '"More time together" becomes "Thursday, once the house is quiet, coffee with no phones."'),
       ph: T('למשל: בחמישי בערב, קפה בלי טלפונים', 'e.g. Thursday evening, coffee with no phones'),
       btn: T('שומרים 📌', 'Save 📌') },
+    { id: 'w3', st: 4, type: 'prompt', who: null,
+      text: T('לסיום, כל אחד משלים: "מה שאני לוקח או לוקחת מהערב הזה הוא…"', 'To close, each of you finishes: "What I\'m taking with me from this evening is…"'),
+      btn: T('ממשיכים', 'Continue') },
     { id: 'end', st: 5, type: 'end', who: null,
       text: T('תודה על הערב 💞', 'Thank you for this evening 💞'),
       guide: T('אם באמצע הנחתם את הטלפון כי השיחה תפסה אתכם, זה בדיוק העניין.', 'If at some point you put the phone down because the conversation caught you, that is exactly the point.') },
